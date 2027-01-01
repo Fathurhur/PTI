@@ -12,6 +12,7 @@ use App\Services\AutentikasiService;
 use App\Services\PengajuanService;
 use App\Services\TfIdfService;
 use Illuminate\Http\Request;
+use App\Support\Aturan;
 use Illuminate\Validation\Rule;
 
 /**
@@ -78,8 +79,8 @@ class PengajuanController extends Controller
             'dosen_id'  => ['required', 'integer'],
             'peran'     => ['required', Rule::in(['1', '2'])],
             'peminatan' => ['nullable', Rule::exists('peminatan', 'nama')],
-            'judul'     => ['required_without:saran_judul_id', 'nullable', 'string', 'max:200'],
-            'abstrak'   => ['required', 'string'],
+            'judul'     => ['required_without:saran_judul_id', 'nullable', 'string', 'min:5', 'max:200', Aturan::teks('Judul', 5)],
+            'abstrak'   => ['required', 'string', 'max:5000', Aturan::teks('Abstrak', 10)],
             'saran_judul_id' => ['nullable', 'integer'],
         ]);
 
@@ -94,8 +95,8 @@ class PengajuanController extends Controller
     public function cekKemiripan(Request $request)
     {
         $data = $request->validate([
-            'judul'   => ['required', 'string', 'max:200'],
-            'abstrak' => ['nullable', 'string'],
+            'judul'   => ['required', 'string', 'min:5', 'max:200', Aturan::teks('Judul', 5)],
+            'abstrak' => ['nullable', 'string', 'max:5000', Aturan::teks('Abstrak', 10)],
         ]);
 
         $periode = Periode::aktif();
@@ -113,8 +114,8 @@ class PengajuanController extends Controller
     public function rekomendasi(Request $request, TfIdfService $tfIdf)
     {
         $data = $request->validate([
-            'judul'   => ['required', 'string', 'max:200'],
-            'abstrak' => ['nullable', 'string'],
+            'judul'   => ['required', 'string', 'min:5', 'max:200', Aturan::teks('Judul', 5)],
+            'abstrak' => ['nullable', 'string', 'max:5000', Aturan::teks('Abstrak', 10)],
             'peran'   => ['nullable', Rule::in(['1', '2'])],
         ]);
 
@@ -157,8 +158,8 @@ class PengajuanController extends Controller
             'dosen_id'  => ['required', 'integer'],
             'peran'     => ['required', Rule::in(['1', '2'])],
             'peminatan' => ['nullable', Rule::exists('peminatan', 'nama')],
-            'judul'     => ['required', 'string', 'max:200'],
-            'abstrak'   => ['required', 'string'],
+            'judul'     => ['required', 'string', 'min:5', 'max:200', Aturan::teks('Judul', 5)],
+            'abstrak'   => ['required', 'string', 'max:5000', Aturan::teks('Abstrak', 10)],
         ]);
 
         $hasil = $this->pengajuan->masukAntrean($request->user()->mahasiswa, $data);
@@ -193,7 +194,7 @@ class PengajuanController extends Controller
 
         $data = $request->validate([
             'keputusan' => ['required', Rule::in(['terima', 'tolak'])],
-            'alasan'    => ['nullable', 'string', 'max:500'],
+            'alasan'    => ['nullable', 'string', 'max:500', Aturan::teks('Alasan', 3)],
         ]);
 
         $hasil = $this->pengajuan->putuskan($pengajuan, $data['keputusan'], $data['alasan'] ?? null);

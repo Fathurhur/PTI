@@ -21,6 +21,7 @@ use App\Services\NotifikasiService;
 use App\Services\PeminatanService;
 use App\Services\PengajuanService;
 use App\Services\SuratPenetapanService;
+use App\Support\Aturan;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -59,7 +60,7 @@ class KoordinatorController extends Controller
     public function bukaPeriode(Request $request)
     {
         $data = $request->validate([
-            'nama'                => ['required', 'string', 'max:50'],
+            'nama'                => ['required', 'string', 'min:3', 'max:50', Aturan::teks('Nama periode', 3)],
             'kode'                => ['required', 'string', 'max:20', 'regex:/^[A-Za-z0-9\-]+$/', 'unique:periode,kode'],
             'tgl_mulai'           => ['required', 'date'],
             'tgl_selesai'         => ['required', 'date'],
@@ -130,15 +131,15 @@ class KoordinatorController extends Controller
     public function tambahDosen(Request $request)
     {
         $data = $request->validate([
-            'nama'              => ['required', 'string', 'min:3', 'max:100'],
+            'nama'              => ['required', 'string', 'min:3', 'max:100', Aturan::namaOrang('Nama dosen')],
             'nidn'              => ['required', 'digits:10', 'unique:dosen,nidn'],
-            'email'             => ['required', 'email', 'max:150', 'unique:users,email'],
+            'email'             => ['required', 'max:150', ...Aturan::email(), 'unique:users,email'],
             'kata_sandi'        => ['required', 'string', 'min:8', 'max:72'],
             'peminatan_utama'   => ['required', Rule::exists('peminatan', 'nama')],
             'bidang_keahlian'   => ['required', 'array', 'min:1'],
-            'bidang_keahlian.*' => ['string', 'max:100'],
+            'bidang_keahlian.*' => ['string', Rule::in(Aturan::BIDANG)],
             'kata_kunci'        => ['nullable', 'array', 'max:10'],
-            'kata_kunci.*'      => ['string', 'max:50'],
+            'kata_kunci.*'      => ['string', Aturan::kataKunci()],
             'kuota_p1'          => ['required', 'integer', 'min:0', 'max:20'],
             'kuota_p2'          => ['required', 'integer', 'min:0', 'max:20'],
             'menerima'          => ['required', 'boolean'],
@@ -226,7 +227,7 @@ class KoordinatorController extends Controller
         $data = $request->validate([
             'peran'  => ['required', Rule::in(['1', '2'])],
             'jumlah' => ['required', 'integer', 'min:1', 'max:20'],
-            'alasan' => ['required', 'string', 'max:500'],
+            'alasan' => ['required', 'string', 'max:500', Aturan::teks('Alasan', 5)],
         ]);
         $periode = $this->periodeAktif();
         $log = $this->koordinator->validasiSlotTambahan($data['jumlah'], $data['alasan']);
@@ -260,7 +261,7 @@ class KoordinatorController extends Controller
     {
         $data = $request->validate([
             'dosen_tujuan_id' => ['required', 'integer', 'exists:dosen,id'],
-            'alasan'          => ['required', 'string', 'max:500'],
+            'alasan'          => ['required', 'string', 'max:500', Aturan::teks('Alasan', 5)],
         ]);
 
         $pengajuan->load(['peminatan', 'mahasiswa.user', 'dosen.user']);
@@ -455,10 +456,13 @@ class KoordinatorController extends Controller
         'kata_sandi.max'      => 'Kata sandi maksimal 72 karakter.',
         'nim.required_if'     => 'Kolom nim wajib diisi untuk peran mahasiswa.',
         'nim.unique'          => 'NIM sudah terdaftar.',
+        'nim.regex'           => 'NIM harus berupa angka 5–15 digit.',
         'angkatan.required_if' => 'Kolom angkatan wajib diisi untuk peran mahasiswa.',
         'angkatan.integer'    => 'Kolom angkatan harus berupa angka tahun, misalnya 2021.',
         'nidn.required_if'    => 'Kolom nidn wajib diisi untuk peran dosen.',
         'nidn.unique'         => 'NIDN sudah terdaftar.',
+        'nidn.digits'         => 'NIDN harus 10 digit angka.',
+        'angkatan.between'    => 'Angkatan harus tahun antara 2000 dan 2100.',
         'peminatan.required_if' => 'Kolom peminatan wajib diisi untuk peran dosen.',
         'peminatan.exists'    => 'Peminatan tidak dikenali, sesuaikan dengan daftar peminatan yang ada.',
     ];
@@ -523,12 +527,12 @@ class KoordinatorController extends Controller
 
             $validator = validator($r, [
                 'peran'      => ['required', Rule::in(['mahasiswa', 'dosen'])],
-                'nama'       => ['required', 'max:100'],
-                'email'      => ['required', 'email', 'unique:users,email'],
+                'nama'       => ['required', 'min:3', 'max:100', Aturan::namaOrang('Nama')],
+                'email'      => ['required', ...Aturan::email(), 'max:150', 'unique:users,email'],
                 'kata_sandi' => ['required', 'min:8', 'max:72'],
-                'nim'        => ['required_if:peran,mahasiswa', 'nullable', 'unique:mahasiswa,nim'],
-                'angkatan'   => ['required_if:peran,mahasiswa', 'nullable', 'integer'],
-                'nidn'       => ['required_if:peran,dosen', 'nullable', 'unique:dosen,nidn'],
+                'nim'        => ['required_if:peran,mahasiswa', 'nullable', 'regex:/^\d{5,15}$/', 'unique:mahasiswa,nim'],
+                'angkatan'   => ['required_if:peran,mahasiswa', 'nullable', 'integer', 'between:2000,2100'],
+                'nidn'       => ['required_if:peran,dosen', 'nullable', 'digits:10', 'unique:dosen,nidn'],
                 'peminatan'  => ['required_if:peran,dosen', 'nullable', Rule::exists('peminatan', 'nama')],
             ], self::PESAN_IMPOR_PENGGUNA);
 
