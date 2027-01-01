@@ -9,7 +9,7 @@
 ![MySQL](https://img.shields.io/badge/MySQL-8-4479A1?logo=mysql&logoColor=white)
 ![Bootstrap](https://img.shields.io/badge/Bootstrap-5-7952B3?logo=bootstrap&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES6-F7DF1E?logo=javascript&logoColor=black)
-![Tests](https://img.shields.io/badge/tests-52%20passed-2EA44F)
+![Tests](https://img.shields.io/badge/tests-57%20passed-2EA44F)
 
 [Fitur](#-fitur-unggulan) · [Alur](#-alur-pengajuan) · [Mulai Cepat](#-mulai-cepat) · [Akun Demo](#-akun-demo) · [Impor Data](#-impor-data-excel--csv) · [Struktur](#-struktur-proyek) · [Dokumentasi API](backend/README.md)
 
@@ -30,6 +30,7 @@
 | ⏱️ | **Batas keputusan 7 × 24 jam** | Pengajuan tanpa keputusan menjadi *Kedaluwarsa* dan slotnya dilepas. |
 | 📄 | **Surat penetapan PDF** | Koordinator mengesahkan dan sistem menerbitkan surat bernomor `SP-TA/<periode>/<urut>`. |
 | 📥 | **Impor Excel/CSV** | Template siap unduh untuk akun mahasiswa, dosen, dan arsip judul skripsi. |
+| 🔑 | **Kelola kata sandi** | Semua pengguna bisa mengganti kata sandi sendiri, koordinator bisa mereset milik mahasiswa dan dosen. |
 | 🔐 | **Akses per peran** | Mahasiswa, dosen, dan koordinator hanya bisa masuk lewat tab perannya masing-masing. |
 
 ## 👥 Peran
@@ -93,13 +94,14 @@ php artisan serve
 
 ## 🔑 Akun Demo
 
-Kata sandi semua akun contoh: `rahasia123`. Pilih **tab sesuai peran** di halaman login.
+Kata sandi akun contoh mahasiswa dan dosen: `rahasia123`. Pilih **tab sesuai peran** di halaman login.
 
 | Peran | Login dengan |
 |---|---|
 | 🎒 Mahasiswa | NIM `1202230013` (belum punya pembimbing), atau `1202230201` sampai `1202230204` |
 | 👨‍🏫 Dosen | NIDN `0412038801` (Dr. Khodijah, IoT), `0410118804` (Yohanes, AI), `0420068503` (Philip, Cyber) |
-| 🧑‍💼 Koordinator | `koordinator@prodi.test` |
+
+Akun koordinator tidak dicantumkan di sini, minta ke tim pengembang. Untuk website yang online, isi `SANDI_KOORDINATOR` di `.env` sebelum `db:seed`, atau ganti lewat menu profil **Ganti kata sandi**. Koordinator dapat mereset kata sandi mahasiswa dan dosen di tab **Pengguna**.
 
 Mengembalikan data ke kondisi awal: `php artisan migrate:fresh --seed` di folder `backend`. Untuk tampilan **bersih** tanpa pengajuan dan antrean, kosongkan tabel `pengajuan`, `antrean`, `notifikasi`, `log_aktivitas`, lalu set `kuota_dosen.terisi = 0`. Akun, saran judul, dan arsip judul tidak perlu diubah.
 

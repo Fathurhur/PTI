@@ -48,6 +48,7 @@ class AutentikasiService
      */
     public const HAK_AKSES = [
         // Bersama
+        'kata_sandi.ganti'         => [self::PERAN_MAHASISWA, self::PERAN_DOSEN, self::PERAN_KOORDINATOR],
         'dashboard.lihat'          => [self::PERAN_MAHASISWA, self::PERAN_DOSEN, self::PERAN_KOORDINATOR],
         'notifikasi.lihat'         => [self::PERAN_MAHASISWA, self::PERAN_DOSEN, self::PERAN_KOORDINATOR],
         'pengajuan.lihat'          => [self::PERAN_MAHASISWA, self::PERAN_DOSEN, self::PERAN_KOORDINATOR], // dibatasi kepemilikan
@@ -73,6 +74,7 @@ class AutentikasiService
         'rekap_beban.ekspor'       => [self::PERAN_KOORDINATOR],
         'data_pengguna.impor'      => [self::PERAN_KOORDINATOR],
         'arsip_judul.impor'        => [self::PERAN_KOORDINATOR],
+        'kata_sandi.reset'         => [self::PERAN_KOORDINATOR],
     ];
 
     /**

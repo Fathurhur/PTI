@@ -872,6 +872,7 @@ var MENU = {
     ["#periode", "Periode & Kuota", "periode"],
     ["#penetapan", "Penetapan", "penetapan"],
     ["#impor", "Impor Data", "impor"],
+    ["#pengguna", "Pengguna", "pengguna"],
   ],
 };
 
@@ -944,13 +945,18 @@ function bangunNavbar(role, active) {
       <div class="dropdown"><button class="user-chip" data-bs-toggle="dropdown">
         <div class="av sm" style="background:${warnaAv}">${initials(u.nama)}</div>
         <div class="meta"><b>${esc(u.nama)}</b><span>${esc(sub)}</span></div><i class="bi bi-chevron-down small text-muted"></i></button>
-        <ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="#" id="btnKeluar"><i class="bi bi-box-arrow-right me-2"></i>Keluar</a></li></ul></div>
+        <ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="#" id="btnSandi"><i class="bi bi-key me-2"></i>Ganti kata sandi</a></li><li><a class="dropdown-item" href="#" id="btnKeluar"><i class="bi bi-box-arrow-right me-2"></i>Keluar</a></li></ul></div>
     </div>
     <button class="icon-btn nav-toggle" id="navToggle" aria-label="Menu"><i class="bi bi-list fs-5"></i></button>
   </div></header>`;
 
   $("#navToggle").onclick = function () {
     $("#navLinks").classList.toggle("open");
+  };
+
+  $("#btnSandi").onclick = function (e) {
+    e.preventDefault();
+    bukaGantiSandi();
   };
 
   $("#btnKeluar").onclick = function (e) {
@@ -1028,6 +1034,61 @@ function tombolSibuk(btn, sibuk, teksSibuk) {
     btn.disabled = false;
     if (btn.dataset.teks) btn.innerHTML = btn.dataset.teks;
   }
+}
+
+// ================= GANTI KATA SANDI (MR-08) =================
+// dipake semua peran, modalnya dibuat pas pertama kali dibuka
+var modalSandi = null;
+
+function bukaGantiSandi() {
+  if (!modalSandi) {
+    var isian = function (id, label, auto) {
+      return `<label class="form-label fw-bold" for="${id}">${label}</label><input id="${id}" type="password" maxlength="72" autocomplete="${auto}" class="form-control mb-3">`;
+    };
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div class="modal fade" id="mSandi" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" id="fSandi" novalidate>
+      <div class="modal-header"><h5 class="modal-title fw-bold">Ganti kata sandi</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+      <div class="modal-body">${isian("gsLama", "Kata sandi lama", "current-password")}${isian("gsBaru", 'Kata sandi baru <span class="text-muted fw-normal">(minimal 8 karakter)</span>', "new-password")}${isian("gsUlang", "Ulangi kata sandi baru", "new-password")}
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="gsLihat"><label class="form-check-label" for="gsLihat">Tampilkan kata sandi</label></div>
+        <div class="invalid-feedback d-block mt-2" id="gsErr"></div></div>
+      <div class="modal-footer"><button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Batal</button><button class="btn btn-red" id="gsSimpan">Simpan</button></div></form></div></div>`,
+    );
+    modalSandi = new bootstrap.Modal("#mSandi");
+    $("#gsLihat").onchange = function () {
+      ["#gsLama", "#gsBaru", "#gsUlang"].forEach(function (s) {
+        $(s).type = $("#gsLihat").checked ? "text" : "password";
+      });
+    };
+    $("#fSandi").onsubmit = simpanSandi;
+  }
+  $("#fSandi").reset();
+  $("#gsLihat").onchange();
+  $("#gsErr").textContent = "";
+  modalSandi.show();
+}
+
+async function simpanSandi(e) {
+  e.preventDefault();
+  var btn = $("#gsSimpan");
+  $("#gsErr").textContent = "";
+  tombolSibuk(btn, true, "Menyimpan...");
+  var r = await Api.put("/saya/kata-sandi", {
+    kata_sandi_lama: $("#gsLama").value,
+    kata_sandi_baru: $("#gsBaru").value,
+    kata_sandi_baru_confirmation: $("#gsUlang").value,
+  });
+  tombolSibuk(btn, false);
+  if (!r.ok) {
+    $("#gsErr").textContent =
+      r.status == 429
+        ? "Terlalu banyak percobaan. Coba lagi dalam 1 menit."
+        : pesanError(r);
+    return;
+  }
+  await Api.csrf(true); // sesi diperbarui = token CSRF baru
+  modalSandi.hide();
+  toast(r.data.pesan, "success");
 }
 
 // ================= MODAL AJUKAN + DETAIL DOSEN =================

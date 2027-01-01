@@ -57,11 +57,10 @@ php artisan schedule:work
 
 Tanpa terminal 3, kedaluwarsa tetap diproses paling lama sekali per menit setiap kali dashboard dibuka. Email memakai `MAIL_MAILER=log`, jadi isinya ditulis ke `storage/logs/laravel.log`. Kalau ingin melihat email di kotak masuk uji, nyalakan Mailpit dari Laragon lalu ubah `.env` menjadi `MAIL_MAILER=smtp`, `MAIL_PORT=1025`, dan buka http://localhost:8025.
 
-## Akun contoh (kata sandi semua: `rahasia123`)
+## Akun contoh (kata sandi mahasiswa dan dosen: `rahasia123`)
 
 | Peran | Login dengan |
 |---|---|
-| Koordinator | `koordinator@prodi.test` |
 | Dosen | NIDN, misalnya `0412038801` (Dr. Khodijah, IoT), `0410118804` (Yohanes, AI), `0420068503` (Philip, Cyber) |
 | Mahasiswa | NIM, misalnya `1202230013` (Muhammad Fathurrohman, belum punya pembimbing) |
 
@@ -97,6 +96,8 @@ await fetch('/api/login', {
 | Metode & URL | Peran | MR |
 |---|---|---|
 | `POST /api/login`, `POST /api/logout`, `GET /api/saya` | semua | 08 |
+| `PUT /api/saya/kata-sandi` (ganti kata sandi sendiri) | semua | 08 |
+| `GET /api/koordinator/pengguna?cari=`, `POST /api/koordinator/pengguna/{id}/reset-sandi` | koordinator | 08 |
 | `GET /api/dashboard?bidang=&peminatan=&status=` (polling 5 detik, termasuk saran judul tiap dosen dan ketersediaannya) | semua | 01, 02, 10 |
 | `GET /api/dosen/{id}` (profil) | semua | 02 |
 | `GET /api/notifikasi`, `POST /api/notifikasi/{id}/baca`, `POST /api/notifikasi/baca-semua` | semua | 05 |

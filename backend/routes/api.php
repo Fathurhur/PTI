@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DosenController;
+use App\Http\Controllers\Api\KataSandiController;
 use App\Http\Controllers\Api\KoordinatorController;
 use App\Http\Controllers\Api\PengajuanController;
 use App\Http\Controllers\Api\SuratController;
@@ -20,6 +21,7 @@ Route::get('/csrf', fn() => response()->json(['csrf_token' => csrf_token()]));
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 Route::post('/logout', [AuthController::class, 'logout']);
 Route::get('/saya', [AuthController::class, 'saya'])->middleware('izin:dashboard.lihat');
+Route::put('/saya/kata-sandi', [KataSandiController::class, 'ganti'])->middleware(['izin:kata_sandi.ganti', 'throttle:5,1']);
 
 // Bersama semua peran
 Route::middleware('izin:dashboard.lihat')->group(function () {
@@ -79,6 +81,9 @@ Route::prefix('koordinator')->group(function () {
     Route::get('/rekap.csv', [KoordinatorController::class, 'rekapCsv'])->middleware('izin:rekap_beban.ekspor');
     Route::get('/rekap.xlsx', [KoordinatorController::class, 'rekapXlsx'])->middleware('izin:rekap_beban.ekspor');
     Route::get('/log', [KoordinatorController::class, 'log'])->middleware('izin:periode.kelola');
+
+    Route::get('/pengguna', [KataSandiController::class, 'daftar'])->middleware('izin:kata_sandi.reset');
+    Route::post('/pengguna/{user}/reset-sandi', [KataSandiController::class, 'reset'])->middleware('izin:kata_sandi.reset');
 
     Route::get('/impor/template/{jenis}', [KoordinatorController::class, 'templateImpor'])
         ->whereIn('jenis', ['mahasiswa', 'dosen', 'arsip'])->middleware('izin:data_pengguna.impor');

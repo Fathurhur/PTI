@@ -81,6 +81,9 @@ return [
     // Folder frontend (HTML/JS/CSS) yang disajikan routes/web.php, default folder induk backend
     'frontend_path' => env('FRONTEND_PATH', base_path('..')),
 
+    // Kata sandi awal akun koordinator saat data contoh diisi (kosong = sama dengan akun contoh lain)
+    'sandi_koordinator' => env('SANDI_KOORDINATOR'),
+
     'locale' => env('APP_LOCALE', 'en'),
 
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),

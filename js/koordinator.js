@@ -90,7 +90,7 @@ function eksporRekap(format) {
 // ===== TAMBAH DOSEN =====
 var modalDosen = null;
 var modalLogin = null;
-var loginDosen = null; // data login dosen yg baru dibuat, buat ditampilkan & disalin
+var loginBaru = null; // data login yg baru dibuat / direset, buat ditampilkan & disalin
 
 // kata sandi acak 10 karakter, tanpa huruf/angka yg mirip (0/O, 1/l/I)
 function isiSandiAcak() {
@@ -101,14 +101,15 @@ function isiSandiAcak() {
   }).join("");
 }
 
-function tampilLoginDosen(data) {
-  loginDosen = data;
-  if (!modalLogin) modalLogin = new bootstrap.Modal("#mLoginDosen");
-  $("#loginDosenIsi").innerHTML = [
+function tampilLogin(data) {
+  loginBaru = data;
+  if (!modalLogin) modalLogin = new bootstrap.Modal("#mLogin");
+  $("#loginJudul").textContent = data.judul;
+  $("#loginIsi").innerHTML = [
     ["Nama", data.nama],
     ["Halaman", data.url],
-    ["Tab", "Dosen"],
-    ["NIDN", data.nidn],
+    ["Tab", data.peran],
+    [data.peran == "Dosen" ? "NIDN" : "NIM", data.nomor],
     ["atau Email", data.email],
     ["Kata sandi", data.sandi],
   ]
@@ -119,15 +120,18 @@ function tampilLoginDosen(data) {
   modalLogin.show();
 }
 
-async function salinLoginDosen() {
-  var d = loginDosen;
+async function salinLogin() {
+  var d = loginBaru;
   var teks =
     "Akun Sistem Dosen Pembimbing TA\nNama: " +
     d.nama +
     "\nHalaman: " +
     d.url +
-    " (pilih tab Dosen)\nNIDN: " +
-    d.nidn +
+    " (pilih tab " +
+    d.peran +
+    ")\n" +
+    (d.peran == "Dosen" ? "NIDN: " : "NIM: ") +
+    d.nomor +
     "\natau Email: " +
     d.email +
     "\nKata sandi: " +
@@ -214,14 +218,17 @@ async function simpanDosenBaru(btn) {
   }
 
   modalDosen.hide();
-  tampilLoginDosen({
+  tampilLogin({
+    judul: "Dosen berhasil ditambahkan",
+    peran: "Dosen",
     nama: nama,
     url: new URL("login.html", location.href).href,
-    nidn: r.data.login.nidn,
+    nomor: r.data.login.nidn,
     email: r.data.login.email,
     sandi: sandi,
   });
   await DB.segarkan();
+  muatPengguna();
 }
 
 // ===== KUOTA DOSEN (MR-07) =====
@@ -848,6 +855,75 @@ async function kirimPindah(btn) {
   );
 }
 
+// ===== PENGGUNA: CARI & RESET KATA SANDI (MR-08) =====
+var PENGGUNA = [];
+var urutanCari = 0; // jawaban pencarian lama yg telat datang diabaikan
+
+function initPengguna() {
+  var tunda = null;
+  $("#cariPengguna").addEventListener("input", function () {
+    clearTimeout(tunda);
+    tunda = setTimeout(muatPengguna, 300);
+  });
+  muatPengguna();
+}
+
+async function muatPengguna() {
+  var urutan = ++urutanCari;
+  var r = await Api.get(
+    "/koordinator/pengguna?cari=" +
+      encodeURIComponent($("#cariPengguna").value.trim()),
+  );
+  if (urutan !== urutanCari) return;
+  if (!r.ok) {
+    $("#penggunaInfo").textContent = pesanError(r);
+    return;
+  }
+  PENGGUNA = r.data.pengguna;
+  $("#penggunaBody").innerHTML = PENGGUNA.map(function (u) {
+    return `<tr><td class="fw-semibold">${esc(u.nama)}</td><td>${u.peran == "dosen" ? "Dosen" : "Mahasiswa"}</td><td>${esc(u.nomor)}</td><td>${esc(u.email)}</td>
+      <td class="text-end"><button class="btn btn-ghost btn-sm text-nowrap" onclick="resetSandi(${u.id}, this)"><i class="bi bi-key me-1"></i>Reset kata sandi</button></td></tr>`;
+  }).join("");
+  $("#penggunaInfo").textContent = PENGGUNA.length
+    ? "Menampilkan " +
+      PENGGUNA.length +
+      " dari " +
+      r.data.total +
+      " pengguna." +
+      (r.data.total > PENGGUNA.length ? " Pakai pencarian untuk yang lain." : "")
+    : "Tidak ada pengguna yang cocok.";
+}
+
+async function resetSandi(id, btn) {
+  var u = PENGGUNA.find(function (x) {
+    return x.id === id;
+  });
+  if (
+    !confirm(
+      "Reset kata sandi " +
+        u.nama +
+        "? Kata sandi lamanya tidak berlaku lagi dan ia akan dikeluarkan dari semua perangkat.",
+    )
+  )
+    return;
+  tombolSibuk(btn, true, "Mereset...");
+  var r = await Api.post("/koordinator/pengguna/" + id + "/reset-sandi");
+  tombolSibuk(btn, false);
+  if (!r.ok) {
+    toast(pesanError(r), "danger");
+    return;
+  }
+  tampilLogin({
+    judul: "Kata sandi berhasil direset",
+    peran: u.peran == "dosen" ? "Dosen" : "Mahasiswa",
+    nama: u.nama,
+    url: new URL("login.html", location.href).href,
+    nomor: u.nomor,
+    email: u.email,
+    sandi: r.data.kata_sandi,
+  });
+}
+
 // ===== IMPOR DATA (EXCEL / CSV) =====
 var INFO_IMPOR = {
   mahasiswa: {
@@ -934,6 +1010,7 @@ function initImpor() {
         return `<div class="mt-2 small"><i class="bi bi-key me-1"></i>${INFO_IMPOR[j].login}</div>`;
       })
       .join("");
+    if (login) muatPengguna();
     info.innerHTML = `<div class="${galat.length ? "warn-box" : "ok-box"} mt-3"><i class="bi bi-file-earmark-check me-1"></i><b>${esc(f.name)}</b>: ${esc(r.data.pesan)}${login}${tabel}</div>`;
     DB.segarkan();
   }
