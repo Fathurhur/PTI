@@ -77,8 +77,11 @@ Route::prefix('koordinator')->group(function () {
 
     Route::get('/rekap', [KoordinatorController::class, 'rekap'])->middleware('izin:rekap_beban.ekspor');
     Route::get('/rekap.csv', [KoordinatorController::class, 'rekapCsv'])->middleware('izin:rekap_beban.ekspor');
+    Route::get('/rekap.xlsx', [KoordinatorController::class, 'rekapXlsx'])->middleware('izin:rekap_beban.ekspor');
     Route::get('/log', [KoordinatorController::class, 'log'])->middleware('izin:periode.kelola');
 
+    Route::get('/impor/template/{jenis}', [KoordinatorController::class, 'templateImpor'])
+        ->whereIn('jenis', ['mahasiswa', 'dosen', 'arsip'])->middleware('izin:data_pengguna.impor');
     Route::post('/impor/arsip', [KoordinatorController::class, 'imporArsip'])->middleware('izin:arsip_judul.impor');
     Route::post('/impor/pengguna', [KoordinatorController::class, 'imporPengguna'])->middleware('izin:data_pengguna.impor');
 });

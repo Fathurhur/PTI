@@ -9,9 +9,9 @@
 ![MySQL](https://img.shields.io/badge/MySQL-8-4479A1?logo=mysql&logoColor=white)
 ![Bootstrap](https://img.shields.io/badge/Bootstrap-5-7952B3?logo=bootstrap&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES6-F7DF1E?logo=javascript&logoColor=black)
-![Tests](https://img.shields.io/badge/tests-23%20passed-2EA44F)
+![Tests](https://img.shields.io/badge/tests-52%20passed-2EA44F)
 
-[Fitur](#-fitur-unggulan) · [Alur](#-alur-pengajuan) · [Mulai Cepat](#-mulai-cepat) · [Akun Demo](#-akun-demo) · [Impor Data](#-impor-data-csv) · [Struktur](#-struktur-proyek) · [Dokumentasi API](backend/README.md)
+[Fitur](#-fitur-unggulan) · [Alur](#-alur-pengajuan) · [Mulai Cepat](#-mulai-cepat) · [Akun Demo](#-akun-demo) · [Impor Data](#-impor-data-excel--csv) · [Struktur](#-struktur-proyek) · [Dokumentasi API](backend/README.md)
 
 </div>
 
@@ -29,7 +29,7 @@
 | ⏳ | **Antrean FIFO** | Slot penuh? Mahasiswa masuk antrean dan dipromosikan otomatis saat ada slot kosong. |
 | ⏱️ | **Batas keputusan 7 × 24 jam** | Pengajuan tanpa keputusan menjadi *Kedaluwarsa* dan slotnya dilepas. |
 | 📄 | **Surat penetapan PDF** | Koordinator mengesahkan dan sistem menerbitkan surat bernomor `SP-TA/<periode>/<urut>`. |
-| 📥 | **Impor CSV** | Impor akun mahasiswa/dosen dan arsip judul skripsi (koma atau titik koma, termasuk hasil Excel). |
+| 📥 | **Impor Excel/CSV** | Template siap unduh untuk akun mahasiswa, dosen, dan arsip judul skripsi. |
 | 🔐 | **Akses per peran** | Mahasiswa, dosen, dan koordinator hanya bisa masuk lewat tab perannya masing-masing. |
 
 ## 👥 Peran
@@ -38,7 +38,7 @@
 |---|---|---|
 | 🎒 **Mahasiswa** | `dashboard.html` · `cari.html` · `pengajuan.html` · `riwayat.html` | Melihat slot dosen, mencari dan meminta rekomendasi, memilih saran judul, mengajukan Pembimbing 1 dan 2, masuk antrean, memantau status, mengunduh surat penetapan. |
 | 👨‍🏫 **Dosen** | `dosen.html` | Menerima atau menolak pengajuan (alasan minimal 10 karakter), melihat bimbingan dan sisa kuota, mengelola profil, peminatan, kata kunci, saran judul, dan status menerima. |
-| 🧑‍💼 **Koordinator** | `koordinator.html` | Rekap beban dosen, ekspor CSV, tambah dosen, buka/tutup periode, atur kuota dan slot tambahan, pindahkan pengajuan, sahkan penetapan, impor data. |
+| 🧑‍💼 **Koordinator** | `koordinator.html` | Rekap beban dosen, ekspor Excel/CSV, tambah dosen, buka/tutup periode, atur kuota dan slot tambahan, pindahkan pengajuan, sahkan penetapan, impor data. |
 
 ## 🔄 Alur Pengajuan
 
@@ -103,23 +103,17 @@ Kata sandi semua akun contoh: `rahasia123`. Pilih **tab sesuai peran** di halama
 
 Mengembalikan data ke kondisi awal: `php artisan migrate:fresh --seed` di folder `backend`. Untuk tampilan **bersih** tanpa pengajuan dan antrean, kosongkan tabel `pengajuan`, `antrean`, `notifikasi`, `log_aktivitas`, lalu set `kuota_dosen.terisi = 0`. Akun, saran judul, dan arsip judul tidak perlu diubah.
 
-## 📥 Impor Data (CSV)
+## 📥 Impor Data (Excel / CSV)
 
-Di halaman koordinator, tab **Impor Data**. Pemisah koma atau titik koma dikenali otomatis, jadi hasil *Save As CSV* dari Excel Indonesia tetap terbaca.
+Di halaman koordinator, tab **Impor Data**: pilih jenis data, **unduh template Excel**, isi lembar *Data*, lalu unggah kembali. Aturan tiap kolom ada di lembar *Petunjuk*.
 
-**Akun pengguna**, kolom: `peran, nama, email, kata_sandi, nim, angkatan, nidn, peminatan`
+| Template | Kolom wajib | Opsional |
+|---|---|---|
+| Mahasiswa | nama lengkap, NIM, angkatan, email, kata sandi | - |
+| Dosen | nama lengkap, NIDN, email, kata sandi, peminatan | bidang keahlian, kata kunci, kuota Pembimbing 1 dan 2 |
+| Arsip judul | judul, tahun | abstrak, sumber |
 
-```csv
-peran,nama,email,kata_sandi,nim,angkatan,nidn,peminatan
-mahasiswa,Budi Santoso,1202230301@mahasiswa.test,rahasia123,1202230301,2023,,
-```
-
-**Arsip judul skripsi**, kolom: `judul, tahun, abstrak (opsional), sumber (opsional)`
-
-```csv
-judul,tahun,abstrak,sumber
-Klasifikasi Penyakit Daun Padi Menggunakan CNN,2025,Penelitian ini membangun model ...,Perpustakaan
-```
+Akun hasil impor langsung bisa login dengan NIM/NIDN atau email dan kata sandi dari berkas. Berkas CSV (koma atau titik koma) tetap didukung, termasuk format lama yang memakai kolom `peran`.
 
 ## 🧪 Pengujian
 

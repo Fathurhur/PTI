@@ -22,6 +22,8 @@ use App\Services\PeminatanService;
 use App\Services\PengajuanService;
 use App\Services\SuratPenetapanService;
 use App\Support\Aturan;
+use App\Support\TemplateImpor;
+use App\Support\Xlsx;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -171,7 +173,12 @@ class KoordinatorController extends Controller
             return $dosen;
         });
 
-        return response()->json(['pesan' => "{$data['nama']} ditambahkan sebagai dosen pembimbing.", 'dosen_id' => $dosen->id], 201);
+        // Kata sandi tidak dikirim balik: di database hanya ada hash-nya, halaman memakai isian koordinator sendiri
+        return response()->json([
+            'pesan'    => "{$data['nama']} ditambahkan sebagai dosen pembimbing.",
+            'dosen_id' => $dosen->id,
+            'login'    => ['nidn' => $data['nidn'], 'email' => $data['email']],
+        ], 201);
     }
 
     /** Koordinator mengubah status menerima / tidak menerima bimbingan dosen. */
@@ -388,13 +395,31 @@ class KoordinatorController extends Controller
         return response()->json($this->dashboard->data(Periode::aktif()));
     }
 
-    /** Rekap beban dosen + peminatan ke CSV. */
+    /** Rekap beban dosen ke CSV (titik koma + BOM, langsung rapi di Excel berbahasa Indonesia). */
     public function rekapCsv()
     {
         $periode = $this->periodeAktif();
-        $data = $this->dashboard->data($periode);
 
-        $dosen = array_map(fn($d) => [
+        return response($this->surat->exportRekapBebanCsv($this->barisRekap($periode)), 200, [
+            'Content-Type'        => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="rekap-beban-' . $periode->kode . '.csv"',
+        ]);
+    }
+
+    /** Rekap beban dosen ke Excel, siap cetak. */
+    public function rekapXlsx()
+    {
+        $periode = $this->periodeAktif();
+
+        return $this->unduhXlsx(
+            $this->surat->exportRekapBebanXlsx($this->barisRekap($periode), $periode->nama),
+            'rekap-beban-dosen-' . $periode->kode . '.xlsx'
+        );
+    }
+
+    protected function barisRekap(Periode $periode): array
+    {
+        return array_map(fn($d) => [
             'nidn'            => $d['nidn'],
             'nama'            => $d['nama'],
             'peminatan_utama' => $d['peminatan_utama'],
@@ -403,13 +428,14 @@ class KoordinatorController extends Controller
             'kuota_p2'        => $d['pembimbing_2']['kuota'] + $d['pembimbing_2']['tambahan'],
             'terisi_p2'       => $d['pembimbing_2']['terisi'],
             'menerima'        => $d['menerima'],
-        ], $data['dosen']);
+        ], $this->dashboard->data($periode)['dosen']);
+    }
 
-        $csv = $this->surat->exportRekapBebanCsv($dosen);
-
-        return response($csv, 200, [
-            'Content-Type'        => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="rekap-beban-' . $periode->kode . '.csv"',
+    protected function unduhXlsx(string $isi, string $nama)
+    {
+        return response($isi, 200, [
+            'Content-Type'        => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => "attachment; filename=\"{$nama}\"",
         ]);
     }
 
@@ -419,15 +445,38 @@ class KoordinatorController extends Controller
     }
 
     // ---------------------------------------------------------
-    // Impor CSV
+    // Impor data (Excel atau CSV)
     // ---------------------------------------------------------
+
+    /** Unduh template impor: mahasiswa, dosen, atau arsip. */
+    public function templateImpor(string $jenis)
+    {
+        $lembar = TemplateImpor::lembar($jenis, Peminatan::orderBy('id')->pluck('nama')->all());
+
+        return $this->unduhXlsx(Xlsx::tulis($lembar), "template-impor-{$jenis}.xlsx");
+    }
+
+    /** Isi berkas unggahan: [isi mentah, apakah berkas Excel]. */
+    protected function berkasImpor(Request $request): array
+    {
+        $request->validate(
+            ['berkas' => ['required', 'file', 'extensions:csv,txt,xlsx', 'max:5120']],
+            ['berkas.extensions' => 'Berkas harus berformat .xlsx atau .csv.', 'berkas.max' => 'Ukuran berkas maksimal 5 MB.']
+        );
+        $berkas = $request->file('berkas');
+        $xlsx = strtolower($berkas->getClientOriginalExtension()) === 'xlsx';
+        if (!$xlsx) {
+            $request->validate(['berkas' => ['mimes:csv,txt']], ['berkas.mimes' => 'Isi berkas bukan CSV yang valid.']);
+        }
+
+        return [file_get_contents($berkas->getRealPath()), $xlsx];
+    }
 
     /** MR-09: impor arsip judul TA (kolom: judul, tahun, abstrak?, sumber?). */
     public function imporArsip(Request $request)
     {
-        $request->validate(['berkas' => ['required', 'file', 'mimes:csv,txt', 'max:5120']]);
-
-        $hasil = $this->kemiripan->imporArsipCsv(file_get_contents($request->file('berkas')->getRealPath()));
+        [$isi, $xlsx] = $this->berkasImpor($request);
+        $hasil = $this->kemiripan->imporArsipCsv($xlsx ? $this->xlsxKeCsv($isi) : $isi);
 
         $baru = 0;
         foreach ($hasil['valid'] as $baris) {
@@ -465,12 +514,17 @@ class KoordinatorController extends Controller
         'angkatan.between'    => 'Angkatan harus tahun antara 2000 dan 2100.',
         'peminatan.required_if' => 'Kolom peminatan wajib diisi untuk peran dosen.',
         'peminatan.exists'    => 'Peminatan tidak dikenali, sesuaikan dengan daftar peminatan yang ada.',
+        'bidang_keahlian.*.in' => 'Bidang keahlian ":input" tidak dikenali, lihat daftarnya di lembar Petunjuk.',
+        'kata_kunci.max'      => 'Kata kunci maksimal 10.',
+        'kuota_p1.*'          => 'Kuota Pembimbing 1 harus angka 0 sampai 20.',
+        'kuota_p2.*'          => 'Kuota Pembimbing 2 harus angka 0 sampai 20.',
     ];
 
     /**
      * Impor akun mahasiswa/dosen.
-     * Kolom: peran,nama,email,kata_sandi,nim,angkatan,nidn,peminatan
-     * (mahasiswa: nim + angkatan; dosen: nidn + peminatan)
+     * Kolom wajib: nama,email,kata_sandi + (mahasiswa: nim,angkatan) atau (dosen: nidn,peminatan)
+     * Kolom opsional dosen: bidang_keahlian,kata_kunci,kuota_p1,kuota_p2
+     * Kolom peran hanya perlu bila satu berkas memuat mahasiswa dan dosen sekaligus.
      *
      * Pemisah kolom dideteksi otomatis (koma, titik koma, tab, atau pipa) supaya
      * berkas hasil "Save As CSV" dari Excel locale Indonesia (titik koma + BOM)
@@ -478,32 +532,33 @@ class KoordinatorController extends Controller
      */
     public function imporPengguna(Request $request)
     {
-        $request->validate(['berkas' => ['required', 'file', 'mimes:csv,txt', 'max:5120']]);
-
-        $isi = preg_replace('/^\xEF\xBB\xBF/', '', file_get_contents($request->file('berkas')->getRealPath()));
-        $baris = array_values(array_filter(
-            preg_split('/\r\n|\n|\r/', trim($isi)),
-            fn ($b) => trim($b) !== '' && trim($b, " \t;,|") !== ''
-        ));
+        [$isi, $xlsx] = $this->berkasImpor($request);
+        $baris = $xlsx ? Xlsx::baca($isi) : $this->bacaCsv($isi); // [nomor baris => kolom]
 
         if (empty($baris)) {
             return response()->json([
-                'pesan' => 'Berkas CSV kosong.',
-                'galat' => [['baris' => 1, 'pesan' => 'Berkas CSV kosong.']],
+                'pesan' => 'Berkas kosong.',
+                'galat' => [['baris' => 1, 'pesan' => 'Berkas kosong.']],
             ], 422);
         }
 
-        $pemisah = $this->deteksiPemisahCsv($baris[0]);
-        $header = array_map(
-            fn ($h) => $this->normalkanNamaKolom($h),
-            str_getcsv(array_shift($baris), $pemisah, '"', '\\')
-        );
+        $nomorHeader = array_key_first($baris);
+        $header = array_map(fn ($h) => $this->normalkanNamaKolom($h), $baris[$nomorHeader]);
+        unset($baris[$nomorHeader]);
 
-        $wajib = array_diff(['peran', 'nama', 'email', 'kata_sandi'], $header);
+        // Template mahasiswa dan dosen tidak punya kolom peran: dikenali dari kolom nim / nidn
+        $peranBerkas = null;
+        if (!in_array('peran', $header, true)) {
+            $adaNim = in_array('nim', $header, true);
+            $adaNidn = in_array('nidn', $header, true);
+            $peranBerkas = $adaNim === $adaNidn ? null : ($adaNidn ? 'dosen' : 'mahasiswa');
+        }
+
+        $wajib = array_diff([...($peranBerkas ? [] : ['peran']), 'nama', 'email', 'kata_sandi'], $header);
         if ($wajib) {
-            $pesan = 'Header CSV tidak lengkap, kolom wajib yang tidak ditemukan: ' . implode(', ', $wajib)
+            $pesan = 'Judul kolom tidak lengkap, kolom wajib yang tidak ditemukan: ' . implode(', ', $wajib)
                 . '. Kolom yang terbaca: ' . implode(', ', $header)
-                . '. Pastikan baris pertama berisi nama kolom dan setiap kolom dipisah koma atau titik koma.';
+                . '. Unduh template di halaman ini, lalu isi tanpa mengubah baris judul kolomnya.';
 
             return response()->json([
                 'pesan' => $pesan,
@@ -511,19 +566,32 @@ class KoordinatorController extends Controller
             ], 422);
         }
 
-        $berhasil = 0;
-        $galat = [];
+        if (!$baris) {
+            $pesan = 'Belum ada data. Isi mulai baris ke-2 pada lembar "Data", lalu unggah lagi.';
 
-        foreach ($baris as $i => $isiBaris) {
-            $nomor = $i + 2;
-            $kolom = str_getcsv($isiBaris, $pemisah, '"', '\\');
+            return response()->json(['pesan' => $pesan, 'galat' => []], 422);
+        }
+
+        $jumlah = ['mahasiswa' => 0, 'dosen' => 0];
+        $galat = [];
+        $periode = Periode::aktif();
+
+        foreach ($baris as $nomor => $kolom) {
             $kolom = array_slice(array_pad($kolom, count($header), ''), 0, count($header));
             $r = array_map(function ($v) {
                 $v = is_string($v) ? trim($v) : $v;
 
                 return $v === '' ? null : $v; // sel kosong -> null supaya aturan "nullable" bekerja
             }, array_combine($header, $kolom));
-            $r['peran'] = mb_strtolower((string) ($r['peran'] ?? ''));
+            $r['peran'] = $peranBerkas ?? mb_strtolower((string) ($r['peran'] ?? ''));
+            // Excel membuang angka 0 di depan NIDN (0412038801 menjadi 412038801)
+            if (preg_match('/^\d{8,9}$/', (string) ($r['nidn'] ?? ''))) {
+                $r['nidn'] = str_pad($r['nidn'], 10, '0', STR_PAD_LEFT);
+            }
+            foreach (['bidang_keahlian', 'kata_kunci'] as $k) {
+                $r[$k] = array_values(array_unique(array_filter(array_map('trim', preg_split('/[,;|]/', (string) ($r[$k] ?? ''))), 'strlen')));
+            }
+            $r['kata_kunci'] = array_map('mb_strtolower', $r['kata_kunci']);
 
             $validator = validator($r, [
                 'peran'      => ['required', Rule::in(['mahasiswa', 'dosen'])],
@@ -534,6 +602,11 @@ class KoordinatorController extends Controller
                 'angkatan'   => ['required_if:peran,mahasiswa', 'nullable', 'integer', 'between:2000,2100'],
                 'nidn'       => ['required_if:peran,dosen', 'nullable', 'digits:10', 'unique:dosen,nidn'],
                 'peminatan'  => ['required_if:peran,dosen', 'nullable', Rule::exists('peminatan', 'nama')],
+                'bidang_keahlian.*' => [Rule::in(Aturan::BIDANG)],
+                'kata_kunci'   => ['array', 'max:10'],
+                'kata_kunci.*' => [Aturan::kataKunci()],
+                'kuota_p1'   => ['nullable', 'integer', 'between:0,20'],
+                'kuota_p2'   => ['nullable', 'integer', 'between:0,20'],
             ], self::PESAN_IMPOR_PENGGUNA);
 
             if ($validator->fails()) {
@@ -541,7 +614,7 @@ class KoordinatorController extends Controller
                 continue;
             }
 
-            DB::transaction(function () use ($r) {
+            DB::transaction(function () use ($r, $periode) {
                 $user = User::create([
                     'nama' => $r['nama'],
                     'email' => $r['email'],
@@ -551,21 +624,63 @@ class KoordinatorController extends Controller
                 if ($r['peran'] === 'mahasiswa') {
                     Mahasiswa::create(['user_id' => $user->id, 'nim' => $r['nim'], 'angkatan' => (int) $r['angkatan']]);
                 } else {
-                    Dosen::create([
+                    $dosen = Dosen::create([
                         'user_id'         => $user->id,
                         'nidn'            => $r['nidn'],
                         'peminatan_id'    => Peminatan::where('nama', $r['peminatan'])->value('id'),
-                        'bidang_keahlian' => [$r['peminatan']],
-                        'kata_kunci'      => [],
+                        'bidang_keahlian' => $r['bidang_keahlian'] ?: [$r['peminatan']],
+                        'kata_kunci'      => $r['kata_kunci'],
                     ]);
+                    // Tanpa baris kuota, dosen hasil impor tidak bisa dipilih mahasiswa pada periode berjalan
+                    foreach ($periode ? ['1', '2'] : [] as $peran) {
+                        KuotaDosen::create([
+                            'periode_id' => $periode->id,
+                            'dosen_id'   => $dosen->id,
+                            'peran'      => $peran,
+                            'kuota'      => (int) ($r["kuota_p{$peran}"] ?? $periode->kuota_default),
+                        ]);
+                    }
                 }
             });
-            $berhasil++;
+            $jumlah[$r['peran']]++;
         }
 
+        $berhasil = array_sum($jumlah);
         LogAktivitas::catat('impor_pengguna', ['berhasil' => $berhasil, 'galat' => count($galat)]);
 
-        return response()->json(['pesan' => "{$berhasil} akun diimpor.", 'galat' => $galat]);
+        return response()->json(['pesan' => "{$berhasil} akun diimpor.", 'jumlah' => $jumlah, 'galat' => $galat]);
+    }
+
+    /** Pecah CSV menjadi [nomor baris => kolom], baris kosong dilewati tetapi nomornya tetap dihitung. */
+    protected function bacaCsv(string $isi): array
+    {
+        $isi = preg_replace('/^\xEF\xBB\xBF/', '', $isi);
+        $hasil = [];
+        $pemisah = null;
+        foreach (preg_split('/\r\n|\n|\r/', $isi) as $i => $baris) {
+            if (trim($baris, " \t;,|") === '') {
+                continue;
+            }
+            $pemisah ??= $this->deteksiPemisahCsv($baris);
+            $hasil[$i + 1] = str_getcsv($baris, $pemisah, '"', '\\');
+        }
+
+        return $hasil;
+    }
+
+    /** Ubah lembar Excel menjadi CSV dengan nomor baris yang sama (dipakai impor arsip). */
+    protected function xlsxKeCsv(string $isi): string
+    {
+        $baris = Xlsx::baca($isi);
+        $csv = '';
+        for ($n = 1, $akhir = (int) array_key_last($baris); $n <= $akhir; $n++) {
+            $csv .= implode(',', array_map(
+                fn ($v) => '"' . str_replace('"', '""', preg_replace('/\s+/u', ' ', (string) $v)) . '"',
+                $baris[$n] ?? []
+            )) . "\n";
+        }
+
+        return $csv;
     }
 
     /** Tebak pemisah kolom CSV dari baris header (Excel ID memakai titik koma). */
@@ -597,6 +712,9 @@ class KoordinatorController extends Controller
             'sandi'         => 'kata_sandi',
             'tahun_angkatan' => 'angkatan',
             'bidang_peminatan' => 'peminatan',
+            'peminatan_utama'  => 'peminatan',
+            'kuota_pembimbing_1' => 'kuota_p1',
+            'kuota_pembimbing_2' => 'kuota_p2',
         ][$nama] ?? $nama;
     }
 

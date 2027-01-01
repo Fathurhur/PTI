@@ -368,7 +368,7 @@ class SistemTaTest extends TestCase
     public function test_mr07_rekap_csv(): void
     {
         $res = $this->actingAs($this->koordinator())->get('/api/koordinator/rekap.csv')->assertOk();
-        $this->assertStringContainsString('NIDN,"Nama Dosen"', $res->getContent());
+        $this->assertStringStartsWith("\xEF\xBB\xBFNIDN;\"Nama Dosen\"", $res->getContent());
     }
 
     // ---------- MR-09 ----------
