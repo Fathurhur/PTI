@@ -77,18 +77,72 @@ function drawRekap() {
     <th>Dosen</th><th>Pembimbing 1 (terisi/kuota)</th><th>Pembimbing 2 (terisi/kuota)</th><th class="text-end">Total</th></tr></thead><tbody>${baris}</tbody></table></div>`;
 }
 
-// download rekap CSV dari server (MR-07)
-function exportCSV() {
+// download rekap dari server, format: 'xlsx' atau 'csv' (MR-07)
+function eksporRekap(format) {
   if (!DB.data.periode) {
     toast("Belum ada periode aktif untuk direkap.", "warning");
     return;
   }
-  window.location.href = API_BASE + "/koordinator/rekap.csv";
-  toast("Rekap beban dosen diekspor ke CSV.", "success");
+  window.location.href = API_BASE + "/koordinator/rekap." + format;
+  toast("Rekap beban dosen diunduh.", "success");
 }
 
 // ===== TAMBAH DOSEN =====
 var modalDosen = null;
+var modalLogin = null;
+var loginBaru = null; // data login yg baru dibuat / direset, buat ditampilkan & disalin
+
+// kata sandi acak 10 karakter, tanpa huruf/angka yg mirip (0/O, 1/l/I)
+function isiSandiAcak() {
+  var huruf = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  var acak = crypto.getRandomValues(new Uint32Array(10));
+  $("#tdSandi").value = Array.from(acak, function (n) {
+    return huruf[n % huruf.length];
+  }).join("");
+}
+
+function tampilLogin(data) {
+  loginBaru = data;
+  if (!modalLogin) modalLogin = new bootstrap.Modal("#mLogin");
+  $("#loginJudul").textContent = data.judul;
+  $("#loginIsi").innerHTML = [
+    ["Nama", data.nama],
+    ["Halaman", data.url],
+    ["Tab", data.peran],
+    [data.peran == "Dosen" ? "NIDN" : "NIM", data.nomor],
+    ["atau Email", data.email],
+    ["Kata sandi", data.sandi],
+  ]
+    .map(function (b) {
+      return `<div class="d-flex gap-3 py-2 border-bottom"><span class="text-muted" style="min-width:90px">${b[0]}</span><b style="word-break:break-word;min-width:0">${esc(b[1])}</b></div>`;
+    })
+    .join("");
+  modalLogin.show();
+}
+
+async function salinLogin() {
+  var d = loginBaru;
+  var teks =
+    "Akun Sistem Dosen Pembimbing TA\nNama: " +
+    d.nama +
+    "\nHalaman: " +
+    d.url +
+    " (pilih tab " +
+    d.peran +
+    ")\n" +
+    (d.peran == "Dosen" ? "NIDN: " : "NIM: ") +
+    d.nomor +
+    "\natau Email: " +
+    d.email +
+    "\nKata sandi: " +
+    d.sandi;
+  try {
+    await navigator.clipboard.writeText(teks);
+    toast("Data login disalin.", "success");
+  } catch (e) {
+    toast("Tidak bisa menyalin otomatis. Blok teksnya lalu tekan Ctrl+C.", "warning");
+  }
+}
 
 function bukaTambahDosen() {
   if (!modalDosen) modalDosen = new bootstrap.Modal("#mTambahDosen");
@@ -122,6 +176,7 @@ function bukaTambahDosen() {
     : 6;
   $("#tdKuota1").value = kuotaAwal;
   $("#tdKuota2").value = kuotaAwal;
+  isiSandiAcak();
   $("#tdMenerima").checked = true;
   $("#tdErr").textContent = "";
   modalDosen.show();
@@ -140,12 +195,14 @@ async function simpanDosenBaru(btn) {
       return x != "";
     });
 
+  var sandi = $("#tdSandi").value;
+  var nama = $("#tdNama").value.trim();
   tombolSibuk(btn, true, "Menyimpan...");
   var r = await Api.post("/koordinator/dosen", {
-    nama: $("#tdNama").value.trim(),
+    nama: nama,
     nidn: $("#tdNidn").value.trim(),
     email: $("#tdEmail").value.trim(),
-    kata_sandi: $("#tdSandi").value,
+    kata_sandi: sandi,
     peminatan_utama: $("#tdPeminatan").value,
     bidang_keahlian: bidang,
     kata_kunci: kata,
@@ -161,8 +218,17 @@ async function simpanDosenBaru(btn) {
   }
 
   modalDosen.hide();
+  tampilLogin({
+    judul: "Dosen berhasil ditambahkan",
+    peran: "Dosen",
+    nama: nama,
+    url: new URL("login.html", location.href).href,
+    nomor: r.data.login.nidn,
+    email: r.data.login.email,
+    sandi: sandi,
+  });
   await DB.segarkan();
-  toast(r.data.pesan, "success");
+  muatPengguna();
 }
 
 // ===== KUOTA DOSEN (MR-07) =====
@@ -789,13 +855,97 @@ async function kirimPindah(btn) {
   );
 }
 
-// ===== IMPOR CSV =====
-var KOLOM_IMPOR = {
-  pengguna:
-    "Kolom: peran, nama, email, kata_sandi, nim, angkatan, nidn, peminatan (mahasiswa isi nim + angkatan, dosen isi nidn + peminatan). Pemisah koma atau titik koma sama-sama didukung.",
-  arsip:
-    "Kolom: judul, tahun, abstrak (opsional), sumber (opsional). Dipakai untuk pemeriksaan kemiripan judul. Pemisah koma atau titik koma sama-sama didukung.",
+// ===== PENGGUNA: CARI & RESET KATA SANDI (MR-08) =====
+var PENGGUNA = [];
+var urutanCari = 0; // jawaban pencarian lama yg telat datang diabaikan
+
+function initPengguna() {
+  var tunda = null;
+  $("#cariPengguna").addEventListener("input", function () {
+    clearTimeout(tunda);
+    tunda = setTimeout(muatPengguna, 300);
+  });
+  muatPengguna();
+}
+
+async function muatPengguna() {
+  var urutan = ++urutanCari;
+  var r = await Api.get(
+    "/koordinator/pengguna?cari=" +
+      encodeURIComponent($("#cariPengguna").value.trim()),
+  );
+  if (urutan !== urutanCari) return;
+  if (!r.ok) {
+    $("#penggunaInfo").textContent = pesanError(r);
+    return;
+  }
+  PENGGUNA = r.data.pengguna;
+  $("#penggunaBody").innerHTML = PENGGUNA.map(function (u) {
+    return `<tr><td class="fw-semibold">${esc(u.nama)}</td><td>${u.peran == "dosen" ? "Dosen" : "Mahasiswa"}</td><td>${esc(u.nomor)}</td><td>${esc(u.email)}</td>
+      <td class="text-end"><button class="btn btn-ghost btn-sm text-nowrap" onclick="resetSandi(${u.id}, this)"><i class="bi bi-key me-1"></i>Reset kata sandi</button></td></tr>`;
+  }).join("");
+  $("#penggunaInfo").textContent = PENGGUNA.length
+    ? "Menampilkan " +
+      PENGGUNA.length +
+      " dari " +
+      r.data.total +
+      " pengguna." +
+      (r.data.total > PENGGUNA.length ? " Pakai pencarian untuk yang lain." : "")
+    : "Tidak ada pengguna yang cocok.";
+}
+
+async function resetSandi(id, btn) {
+  var u = PENGGUNA.find(function (x) {
+    return x.id === id;
+  });
+  if (
+    !confirm(
+      "Reset kata sandi " +
+        u.nama +
+        "? Kata sandi lamanya tidak berlaku lagi dan ia akan dikeluarkan dari semua perangkat.",
+    )
+  )
+    return;
+  tombolSibuk(btn, true, "Mereset...");
+  var r = await Api.post("/koordinator/pengguna/" + id + "/reset-sandi");
+  tombolSibuk(btn, false);
+  if (!r.ok) {
+    toast(pesanError(r), "danger");
+    return;
+  }
+  tampilLogin({
+    judul: "Kata sandi berhasil direset",
+    peran: u.peran == "dosen" ? "Dosen" : "Mahasiswa",
+    nama: u.nama,
+    url: new URL("login.html", location.href).href,
+    nomor: u.nomor,
+    email: u.email,
+    sandi: r.data.kata_sandi,
+  });
+}
+
+// ===== IMPOR DATA (EXCEL / CSV) =====
+var INFO_IMPOR = {
+  mahasiswa: {
+    label: "Unduh template mahasiswa",
+    kolom: "Kolom: nama lengkap, NIM, angkatan, email, kata sandi.",
+    login: "Mahasiswa masuk lewat tab Mahasiswa memakai NIM atau email, dengan kata sandi sesuai berkas.",
+  },
+  dosen: {
+    label: "Unduh template dosen",
+    kolom:
+      "Kolom: nama lengkap, NIDN, email, kata sandi, peminatan. Opsional: bidang keahlian, kata kunci, kuota Pembimbing 1 dan 2.",
+    login: "Dosen masuk lewat tab Dosen memakai NIDN atau email, dengan kata sandi sesuai berkas.",
+  },
+  arsip: {
+    label: "Unduh template arsip judul",
+    kolom: "Kolom: judul, tahun. Opsional: abstrak, sumber. Dipakai untuk pemeriksaan kemiripan judul.",
+  },
 };
+
+function unduhTemplate() {
+  window.location.href = API_BASE + "/koordinator/impor/template/" + jenisImpor();
+}
 
 function jenisImpor() {
   return $("input[name=jenisImpor]:checked").value;
@@ -809,7 +959,9 @@ function initImpor() {
     $$("#jenisImpor .chip").forEach(function (c) {
       c.classList.toggle("on", c.querySelector("input").checked);
     });
-    $("#kolomImpor").textContent = KOLOM_IMPOR[jenisImpor()];
+    $("#kolomImpor").textContent = INFO_IMPOR[jenisImpor()].kolom;
+    $("#tplLabel").textContent = INFO_IMPOR[jenisImpor()].label;
+    $("#fileInfo").innerHTML = "";
   }
   $$("input[name=jenisImpor]").forEach(function (r) {
     r.addEventListener("change", syncJenis);
@@ -818,8 +970,8 @@ function initImpor() {
 
   async function prosesFile(f) {
     if (!f) return;
-    if (!/\.csv$/i.test(f.name)) {
-      toast("Berkas harus berformat .csv", "danger");
+    if (!/\.(csv|xlsx)$/i.test(f.name)) {
+      toast("Berkas harus berformat .xlsx atau .csv", "danger");
       return;
     }
 
@@ -828,7 +980,10 @@ function initImpor() {
 
     var fd = new FormData();
     fd.append("berkas", f);
-    var r = await Api.post("/koordinator/impor/" + jenisImpor(), fd);
+    var r = await Api.post(
+      "/koordinator/impor/" + (jenisImpor() == "arsip" ? "arsip" : "pengguna"),
+      fd,
+    );
     inp.value = "";
 
     if (!r.ok) {
@@ -845,7 +1000,18 @@ function initImpor() {
           })
           .join("")}</ul></div>`
       : "";
-    info.innerHTML = `<div class="${galat.length ? "warn-box" : "ok-box"} mt-3"><i class="bi bi-file-earmark-check me-1"></i><b>${esc(f.name)}</b>: ${esc(r.data.pesan)}${tabel}</div>`;
+    // petunjuk login sesuai akun yg benar-benar masuk, bukan sesuai pilihan di layar
+    var jumlah = r.data.jumlah || {};
+    var login = ["mahasiswa", "dosen"]
+      .filter(function (j) {
+        return jumlah[j] > 0;
+      })
+      .map(function (j) {
+        return `<div class="mt-2 small"><i class="bi bi-key me-1"></i>${INFO_IMPOR[j].login}</div>`;
+      })
+      .join("");
+    if (login) muatPengguna();
+    info.innerHTML = `<div class="${galat.length ? "warn-box" : "ok-box"} mt-3"><i class="bi bi-file-earmark-check me-1"></i><b>${esc(f.name)}</b>: ${esc(r.data.pesan)}${login}${tabel}</div>`;
     DB.segarkan();
   }
 

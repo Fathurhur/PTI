@@ -8,7 +8,9 @@ use App\Models\Peminatan;
 use App\Models\Pengajuan;
 use App\Models\Periode;
 use App\Models\SaranJudul;
+use App\Support\Aturan;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * MR-02: dosen mengelola profil, peminatan, kata kunci keahlian,
@@ -41,12 +43,12 @@ class DosenController extends Controller
     public function ubahProfil(Request $request)
     {
         $data = $request->validate([
-            'nama'              => ['sometimes', 'string', 'max:100'],
+            'nama'              => ['sometimes', 'string', 'min:3', 'max:100', Aturan::namaOrang('Nama')],
             'peminatan_utama'   => $this->aturanNamaPeminatan(['sometimes']),
             'bidang_keahlian'   => ['sometimes', 'array', 'min:1'],
-            'bidang_keahlian.*' => ['string', 'max:100'],
+            'bidang_keahlian.*' => ['string', Rule::in(Aturan::BIDANG)],
             'kata_kunci'        => ['sometimes', 'array', 'max:10'],
-            'kata_kunci.*'      => ['string', 'max:50'],
+            'kata_kunci.*'      => ['string', Aturan::kataKunci()],
             'menerima'          => ['sometimes', 'boolean'],
         ], array_merge([
             'kata_kunci.max'      => 'Kata kunci keahlian maksimal 10.',
@@ -116,6 +118,7 @@ class DosenController extends Controller
             'min:2',
             'max:50',
             'regex:/^[\pL\pN\s&\/().,+\-]+$/u',
+            'regex:/\pL/u', // minimal satu huruf, jadi nama yang isinya angka saja ditolak
             function ($atribut, $nilai, $gagal) {
                 if (is_string($nilai) && mb_strtolower(trim($nilai)) === 'lainnya') {
                     $gagal('Nama "Lainnya" dipakai sebagai opsi ketik manual, gunakan nama lain.');
@@ -129,7 +132,7 @@ class DosenController extends Controller
         return [
             "{$kolom}.min"   => 'Peminatan minimal 2 karakter.',
             "{$kolom}.max"   => 'Peminatan maksimal 50 karakter.',
-            "{$kolom}.regex" => 'Peminatan hanya boleh berisi huruf, angka, spasi, dan tanda & / ( ) . , + -',
+            "{$kolom}.regex" => 'Peminatan harus memuat huruf dan hanya boleh berisi huruf, angka, spasi, dan tanda & / ( ) . , + -',
         ];
     }
 
@@ -144,8 +147,8 @@ class DosenController extends Controller
     public function simpanSaranJudul(Request $request, ?SaranJudul $saran = null)
     {
         $data = $request->validate([
-            'judul'     => [$saran ? 'sometimes' : 'required', 'string', 'max:200'],
-            'deskripsi' => ['nullable', 'string', 'max:1000'],
+            'judul'     => [$saran ? 'sometimes' : 'required', 'string', 'min:5', 'max:200', Aturan::teks('Judul', 5)],
+            'deskripsi' => ['nullable', 'string', 'max:1000', Aturan::teks('Deskripsi', 5)],
             'aktif'     => ['sometimes', 'boolean'],
         ]);
 

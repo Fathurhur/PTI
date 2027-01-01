@@ -16,7 +16,8 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Data contoh dari prototipe (js/data.js). Semua akun memakai kata sandi: rahasia123
+ * Data contoh dari prototipe (js/data.js). Akun contoh memakai kata sandi: rahasia123
+ * (koordinator: SANDI_KOORDINATOR di .env bila diisi)
  * Login dengan email, NIM (mahasiswa), atau NIDN (dosen).
  */
 class DatabaseSeeder extends Seeder
@@ -33,7 +34,7 @@ class DatabaseSeeder extends Seeder
 
             User::create([
                 'nama' => 'Koordinator TA S1 TI', 'email' => 'koordinator@prodi.test',
-                'password' => self::KATA_SANDI, 'role' => 'koordinator',
+                'password' => config('app.sandi_koordinator') ?: self::KATA_SANDI, 'role' => 'koordinator',
             ]);
 
             $dosen = [];
